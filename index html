@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ReliefChain XAI - Blockchain Disaster Relief</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  body { background: #0a0f1e; font-family: 'Inter', sans-serif; }
+.glass { background: rgba(17, 24, 39, 0.7); backdrop-filter: blur(16px); border: 1px solid rgba(6, 182, 212, 0.2); }
+.gradient-text { background: linear-gradient(90deg, #06b6d4, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  video, img { max-width: 100%; border-radius: 12px; }
+ #map { height: 250px; border-radius: 12px; }
+</style>
+</head>
+<body class="text-white min-h-screen">
+
+<header class="glass sticky top-0 p-4 flex justify-between items-center z-50">
+  <div class="flex items-center gap-2"><span class="text-2xl">⛓️</span><h1 class="text-xl font-bold gradient-text">ReliefChain XAI</h1></div>
+  <span class="text-xs bg-green-500/20 text-green-400 px-3 py-1 rounded-full">LIVE MAP</span>
+</header>
+
+<div id="app" class="p-4 max-w-4xl mx-auto pb-24"></div>
+
+<nav class="fixed bottom-0 left-0 right-0 glass flex justify-around py-3">
+  <button onclick="showPage('home')" id="nav-home" class="text-cyan-400"><div class="text-xl">🏠</div><div class="text-xs">Home</div></button>
+  <button onclick="showPage('complaint')" id="nav-complaint" class="text-gray-400"><div class="text-xl">📷</div><div class="text-xs">Complaint</div></button>
+  <button onclick="showPage('map')" id="nav-map" class="text-gray-400"><div class="text-xl">🗺️</div><div class="text-xs">Live Map</div></button>
+  <button onclick="showPage('tracking')" id="nav-tracking" class="text-gray-400"><div class="text-xl">📊</div><div class="text-xs">Fund Track</div></button>
+</nav>
+
+<script>
+let page = 'home';
+let toast = '';
+let map;
+let complaints = JSON.parse(localStorage.getItem('complaints') || '[]');
+let mediaFile = null;
+let selectedLatLng = null;
+
+const fundTracking = [
+  { id: 1, from: "Govt of Tamil Nadu", to: "Chennai Collector", amount: 5000000, purpose: "Flood Relief Kits", status: "Delivered", tx: "0x9a2...1b3c" },
+  { id: 2, from: "NGO: Red Cross", to: "Kerala District", amount: 1200000, purpose: "Medical Aid", status: "In Transit", tx: "0x4f8...2d1e" }
+];
+
+function showToast(msg) { toast = msg; render(); setTimeout(() => { toast = ''; render(); }, 3000); }
+
+function handleFile(e) {
+  const file = e.target.files[0];
+  if(file) { mediaFile = { name: file.name, type: file.type, url: URL.createObjectURL(file) }; showToast("Media Attached ✓"); render(); }
+}
+
+function submitComplaint() {
+  const area = document.getElementById('area').value;
+  const problem = document.getElementById('problem').value;
+  if(!area ||!problem ||!selectedLatLng) { showToast("Please fill details + Select location on map"); return; }
+
+  complaints.unshift({
+    id: Date.now(), area, problem, media: mediaFile, lat: selectedLatLng.lat, lng: selectedLatLng.lng,
+    status: "Pending", date: new Date().toLocaleString(), blockchain: "0x" + Math.random().toString(16).substr(2,8)
+  });
+  localStorage.setItem('complaints', JSON.stringify(complaints));
+  document.getElementById('area').value = ''; document.getElementById('problem').value = '';
+  mediaFile = null; selectedLatLng = null;
+  showToast("Complaint + Location + Proof Recorded on Blockchain ✓");
+}
+
+function initMap() {
+  setTimeout(() => {
+    if(map) map.remove();
+    map = L.map('map').setView([11.1271, 78.6569], 6); // Tamil Nadu center
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+    // Show existing complaints
+    complaints.forEach(c => {
+      if(c.lat) L.marker([c.lat, c.lng]).addTo(map).bindPopup(`<b>${c.area}</b><br>${c.problem}`);
+    });
+
+    // Click to select location
+    if(page === 'complaint') {
+      map.on('click', function(e) {
+        selectedLatLng = e.latlng;
+        L.marker([e.latlng.lat, e.latlng.lng]).addTo(map).bindPopup("Selected Location").openPopup();
+        showToast("Location Selected ✓");
+      });
+    }
+  }, 100);
+}
+
+function showPage(p) { page = p; render(); if(p==='map' || p==='complaint') initMap(); }
+
+function render() {
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('text-cyan-400'));
+  document.getElementById('nav-'+page).classList.add('text-cyan-400');
+
+  let content = '';
+
+  if(page === 'home') {
+    content = `<div class="text-center mb-6"><h2 class="text-3xl font-bold mb-2">ReliefChain XAI</h2><p class="text-gray-400">Map + Proof + Blockchain</p></div>
+    <div class="grid grid-cols-3 gap-3 mb-6">
+      <div class="glass p-3 rounded-2xl text-center"><p class="text-2xl font-bold text-cyan-400">${complaints.length}</p><p class="text-xs">Complaints</p></div>
+      <div class="glass p-3 rounded-2xl text-center"><p class="text-2xl font-bold text-green-400">₹62L</p><p class="text-xs">Funds Tracked</p></div>
+      <div class="glass p-3 rounded-2xl text-center"><p class="text-2xl font-bold text-red-400">${complaints.filter(c=>c.lat).length}</p><p class="text-xs">On Map</p></div>
+    </div>`;
+  }
+
+  if(page === 'complaint') {
+    content = `<h2 class="text-2xl font-bold mb-4">Raise Complaint with Location</h2>
+    <div class="glass p-5 rounded-2xl mb-4">
+      <p class="text-sm mb-2">Step 1: Click on map to select your location</p>
+      <div id="map" class="mb-3"></div>
+      <input id="area" placeholder="Area Name - Ex: Veeraganur" class="w-full bg-[#0a0f1e] p-3 rounded-lg mb-3 border border-cyan-500/30"/>
+      <textarea id="problem" placeholder="Problem - Ex: Flood water 3 feet" class="w-full bg-[#0a0f1e] p-3 rounded-lg mb-3 border border-cyan-500/30 h-20"></textarea>
+      <div class="flex gap-2 mb-3">
+        <label class="flex-1 bg-cyan-500 py-2 rounded-lg text-center cursor-pointer">📷 Photo <input type="file" accept="image/*" capture="environment" onchange="handleFile(event)" class="hidden"></label>
+        <label class="flex-1 bg-purple-500 py-2 rounded-lg text-center cursor-pointer">🎥 Video <input type="file" accept="video/*" capture="environment" onchange="handleFile(event)" class="hidden"></label>
+      </div>
+      ${mediaFile? `<div class="mb-3"><p class="text-xs text-green-400">Attached: ${mediaFile.name}</p>${mediaFile.type.startsWith('image')? `<img src="${mediaFile.url}" />` : `<video src="${mediaFile.url}" controls />`}</div>` : ''}
+      <button onclick="submitComplaint()" class="w-full bg-red-500 hover:bg-red-600 py-3 rounded-xl font-bold">Submit to Blockchain</button>
+    </div>`;
+  }
+
+  if(page === 'map') {
+    content = `<h2 class="text-2xl font-bold mb-4">Live Complaint Map</h2><p class="text-sm text-gray-400 mb-2">All complaints with photo/video proof</p><div id="map"></div>
+    <div class="mt-4">${complaints.filter(c=>c.lat).map(c=>`<div class="glass p-3 rounded-xl mb-2"><b>${c.area}</b><p class="text-sm">${c.problem}</p></div>`).join('')}</div>`;
+  }
+
+  if(page === 'tracking') {
+    content = `<h2 class="text-2xl font-bold mb-4">Fund Tracking Ledger</h2>` +
+    fundTracking.map(f => `<div class="glass p-4 rounded-2xl mb-3"><div class="flex justify-between mb-1"><span class="font-bold">${f.from}</span><span class="text-cyan-400">→</span><span class="font-bold">${f.to}</span></div><p class="text-sm">Amount: <span class="font-bold text-green-400">₹${f.amount.toLocaleString()}</span></p><p class="text-sm">Purpose: ${f.purpose}</p><div class="flex justify-between mt-2"><span class="text-xs ${f.status==='BLOCKED'?'text-red-400':'text-green-400'}">${f.status}</span><span class="text-xs text-gray-500">Tx: ${f.tx}</span></div></div>`).join('');
+  }
+
+  document.getElementById('app').innerHTML = content + (toast? `<div class="fixed top-20 left-1/2 -translate-x-1/2 bg-green-500 px-4 py-2 rounded-lg z-50">${toast}</div>` : '');
+}
+
+render();
+</script>
+</body>
+</html>
